@@ -1,0 +1,52 @@
+{
+  "name": "svg-sculpt",
+  "version": "0.1.0",
+  "description": "Zero-dependency SVG geometry optimizer and spring-physics animation engine",
+  "main": "./dist/index.cjs",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "bench": "node scripts/bench.mjs"
+  },
+  "keywords": [
+    "svg",
+    "optimizer",
+    "spring",
+    "animation",
+    "bezier",
+    "cli"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "typescript": "~5.9.0"
+  },
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "svg-sculpt": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "playground",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

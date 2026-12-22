@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>svg-sculpt — playground</title>
+<style>
+  :root{--bg:#FAFAFA;--card:#FFFFFF;--surface:#F2F2F0;--border:#E5E5E5;--text:#0E0E0E;--muted:#666666}
+  @media (prefers-color-scheme:dark){:root{--bg:#0E0E0E;--card:#171717;--surface:#202020;--border:#262626;--text:#F5F5F2;--muted:#9A9A95}}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;font-weight:400;background:var(--bg);color:var(--text);padding:24px;max-width:1180px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;flex-wrap:wrap;gap:8px}
+  h1{font-size:22px;font-weight:600;letter-spacing:-.02em}
+  h1 span{color:var(--muted);font-weight:400}
+  .stats{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .stats b{color:var(--text);font-weight:600}
+  main{display:grid;grid-template-columns:1fr 320px;gap:20px}
+  @media(max-width:760px){main{grid-template-columns:1fr}body{padding:16px}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+  #drop{border:1.5px dashed var(--border);border-radius:12px;min-height:340px;display:flex;align-items:center;justify-content:center;position:relative;background:var(--card);overflow:hidden}
+  #drop.over{border-color:var(--text)}
+  #stage{width:min(88%,460px);height:auto}
+  #stage svg{width:100%;height:auto;display:block}
+  .hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:12px;color:var(--muted)}
+  label{display:block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+  label:first-child{margin-top:0}
+  label output{float:right;color:var(--text);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--text)}
+  textarea{width:100%;height:110px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font:12px/1.5 ui-monospace,monospace;padding:10px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  button{font:600 13px Inter,sans-serif;background:var(--text);color:var(--bg);border:1px solid var(--text);border-radius:8px;padding:9px 14px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--text);border-color:var(--border)}
+  button:active{transform:translateY(1px)}
+  #ball{width:44px;height:44px;border-radius:50%;background:var(--text);margin:10px 0}
+  .legend{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle;margin-right:4px}
+  footer{margin-top:20px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px}
+  code{font-family:ui-monospace,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>svg-sculpt <span>playground</span></h1>
+  <div class="stats" id="stats">drop an SVG to begin</div>
+</header>
+<main>
+  <section>
+    <div id="drop">
+      <div id="stage"></div>
+      <div class="hint">Drag &amp; drop an .svg anywhere here, or paste markup below</div>
+    </div>
+    <label for="src">Source SVG</label>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div class="legend">
+      <span class="dot" style="background:#0E0E0E;border:1px solid #999"></span>anchor point
+      &nbsp;<span class="dot" style="background:#FFFFFF;border:1.5px solid #999"></span>Bézier handle
+    </div>
+    <div class="row">
+      <button data-copy="svg">Copy SVG</button>
+      <button class="ghost" data-copy="tsx">Copy React TSX</button>
+      <button class="ghost" data-copy="css">Copy spring CSS</button>
+    </div>
+  </section>
+  <aside class="card">
+    <label>Simplification tolerance <output id="oTol">0.50</output></label>
+    <input type="range" id="tol" min="0" max="3" step="0.05" value="0.5">
+    <label>Decimal precision <output id="oPrec">2</output></label>
+    <input type="range" id="prec" min="0" max="4" step="1" value="2">
+    <label>Spring stiffness <output id="oK">170</output></label>
+    <input type="range" id="k" min="20" max="500" step="5" value="170">
+    <label>Spring damping <output id="oC">14</output></label>
+    <input type="range" id="c" min="2" max="60" step="1" value="14">
+    <label>Spring mass <output id="oM">1.0</output></label>
+    <input type="range" id="m" min="0.2" max="4" step="0.1" value="1">
+    <div id="ball" aria-hidden="true"></div>
+    <div class="row">
+      <button id="play">Play spring</button>
+      <button class="ghost" id="draw">Draw stroke</button>
+    </div>
+    <p class="legend" id="springInfo"></p>
+  </aside>
+</main>
+<footer>Zero dependencies. Geometry: Ramer–Douglas–Peucker. Physics: RK4 integration of m·x&#8243; = &#8722;k(x&#8722;target) &#8722; c·x&#8242;. CLI: <code>npx svg-sculpt input.svg -o output.svg</code></footer>
+<script>
+"use strict";
+// --- core (mirrors src/core, trimmed for the static playground) ---
+const ARITY={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7,Z:0};
+function parsePath(d){
+  const toks=[];let cmd="",arg=0,i=0;
+  while(i<d.length){const ch=d[i];
+    if(/[MLHVCSTQAZmlhvcstqaz]/.test(ch)){cmd=ch;arg=0;toks.push(ch);i++;continue}
+    if(/[\s,]/.test(ch)){i++;continue}
+    const ar=ARITY[cmd.toUpperCase()]||0;
+    if((cmd==="A"||cmd==="a")&&ar&&(arg%ar===3||arg%ar===4)&&(ch==="0"||ch==="1")){toks.push(+ch);i++;arg++;continue}
+    const m=/^-?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/.exec(d.slice(i));
+    if(!m)throw new Error("bad path");toks.push(+m[0]);i+=m[0].length;arg++}
+  const out=[];let j=0,c="",cx=0,cy=0,sx=0,sy=0,pcx=0,pcy=0,pqx=0,pqy=0,prev="";
+  const num=()=>toks[j++];
+  while(j<toks.length){
+    if(typeof toks[j]==="string")c=toks[j++];
+    const rel=c===c.toLowerCase(),C=c.toUpperCase();
+    if(C==="Z"){out.push({cmd:"Z",v:[]});cx=sx;cy=sy;prev="Z";c="";continue}
+    let first=true;
+    while(j<toks.length&&typeof toks[j]==="number"){
+      const a=[];for(let q=0;q<ARITY[C];q++)a.push(num());
+      const eff=C==="M"&&!first?"L":C,ox=rel?cx:0,oy=rel?cy:0;
+      if(eff==="M"){cx=a[0]+ox;cy=a[1]+oy;sx=cx;sy=cy;out.push({cmd:"M",v:[cx,cy]})}
+      else if(eff==="L"){cx=a[0]+ox;cy=a[1]+oy;out.push({cmd:"L",v:[cx,cy]})}
+      else if(C==="H"){cx=a[0]+ox;out.push({cmd:"L",v:[cx,cy]})}
+      else if(C==="V"){cy=a[0]+oy;out.push({cmd:"L",v:[cx,cy]})}
+      else if(C==="C"){const v=[a[0]+ox,a[1]+oy,a[2]+ox,a[3]+oy,a[4]+ox,a[5]+oy];pcx=v[2];pcy=v[3];cx=v[4];cy=v[5];out.push({cmd:"C",v})}
+      else if(C==="S"){const r=prev==="C"||prev==="S";const v=[r?2*cx-pcx:cx,r?2*cy-pcy:cy,a[0]+ox,a[1]+oy,a[2]+ox,a[3]+oy];pcx=v[2];pcy=v[3];cx=v[4];cy=v[5];out.push({cmd:"C",v})}
+      else if(C==="Q"){const v=[a[0]+ox,a[1]+oy,a[2]+ox,a[3]+oy];pqx=v[0];pqy=v[1];cx=v[2];cy=v[3];out.push({cmd:"Q",v})}
+      else if(C==="T"){const r=prev==="Q"||prev==="T";const v=[r?2*cx-pqx:cx,r?2*cy-pqy:cy,a[0]+ox,a[1]+oy];pqx=v[0];pqy=v[1];cx=v[2];cy=v[3];out.push({cmd:"Q",v})}
+      else if(C==="A"){cx=a[5]+ox;cy=a[6]+oy;out.push({cmd:"A",v:[Math.abs(a[0]),Math.abs(a[1]),a[2],a[3]?1:0,a[4]?1:0,cx,cy]})}
+      prev=C;first=false}
+  }
+  return out;
+}
+const rnd=(n,p)=>{const f=10**p,r=Math.round(n*f)/f;return Object.is(r,-0)?0:r};
+function fmt(n,p){let s=String(rnd(n,p));if(s.startsWith("0."))s=s.slice(1);else if(s.startsWith("-0."))s="-"+s.slice(2);return s}
+function serialize(segs,p){
+  let s="",cx=0,cy=0,last="";
+  for(const g of segs){
+    if(g.cmd==="Z"){s+="Z";last="Z";continue}
+    let cmd=g.cmd,vals=g.v;
+    if(g.cmd==="L"&&rnd(g.v[1],p)===rnd(cy,p)){cmd="H";vals=[g.v[0]]}
+    else if(g.cmd==="L"&&rnd(g.v[0],p)===rnd(cx,p)){cmd="V";vals=[g.v[1]]}
+    const rep=cmd===last&&cmd!=="M";
+    if(!rep)s+=cmd;
+    vals.forEach((n,idx)=>{const t=fmt(n,p);if((idx>0||rep)&&!t.startsWith("-")&&!t.startsWith("."))s+=" ";s+=t});
+    cx=g.v[g.v.length-2];cy=g.v[g.v.length-1];last=cmd}
+  return s;
+}
+function rdp(pts,eps){
+  if(pts.length<3||eps<=0)return pts.slice();
+  const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;
+  const stack=[[0,pts.length-1]];
+  while(stack.length){const[a,b]=stack.pop(),p=pts[a],q=pts[b],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy);
+    let max=0,idx=-1;
+    for(let i=a+1;i<b;i++){const d=len===0?Math.hypot(pts[i].x-p.x,pts[i].y-p.y):Math.abs(dy*pts[i].x-dx*pts[i].y+q.x*p.y-q.y*p.x)/len;
+      if(d>max){max=d;idx=i}}
+    if(idx>0&&max>eps){keep[idx]=1;stack.push([a,idx],[idx,b])}}
+  return pts.filter((_,i)=>keep[i]);
+}
+function simplify(segs,eps){
+  if(eps<=0)return segs;const out=[];let run=[],cx=0,cy=0;
+  const flush=()=>{if(!run.length)return;for(const p of rdp(run,eps).slice(1))out.push({cmd:"L",v:[p.x,p.y]});run=[]};
+  for(const g of segs){
+    if(g.cmd==="L"){if(!run.length)run.push({x:cx,y:cy});run.push({x:g.v[0],y:g.v[1]})}
+    else{flush();out.push(g)}
+    if(g.cmd!=="Z"){cx=g.v[g.v.length-2];cy=g.v[g.v.length-1]}}
+  flush();return out;
+}
+function springFrames(k,c,m){
+  const dt=1/240;let x=0,v=0,t=0;const acc=(px,pv)=>(-k*(px-1)-c*pv)/m;const f=[{t,value:x}];
+  while(t<10){
+    const k1x=v,k1v=acc(x,v),k2x=v+dt/2*k1v,k2v=acc(x+dt/2*k1x,v+dt/2*k1v);
+    const k3x=v+dt/2*k2v,k3v=acc(x+dt/2*k2x,v+dt/2*k2v),k4x=v+dt*k3v,k4v=acc(x+dt*k3x,v+dt*k3v);
+    x+=dt/6*(k1x+2*k2x+2*k3x+k4x);v+=dt/6*(k1v+2*k2v+2*k3v+k4v);t+=dt;
+    f.push({t,value:x});
+    if(Math.abs(x-1)<0.001&&Math.abs(v)<0.001)break}
+  f.push({t,value:1});return f;
+}
+function cssLinear(frames){
+  const dur=frames[frames.length-1].t,stops=[],step=Math.max(1,Math.floor(frames.length/60));
+  for(let i=0;i<frames.length;i+=step)stops.push(frames[i].value.toFixed(4)+" "+(frames[i].t/dur*100).toFixed(2)+"%");
+  stops[stops.length-1]="1 100%";return{css:"linear("+stops.join(", ")+")",duration:dur};
+}
+// --- UI ---
+const $=id=>document.getElementById(id);
+const SAMPLE='<svg width="200.000000" height="200.000000" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">\n<metadata>figma export</metadata>\n<g id="mark"><g></g>\n<path d="M100.000000 18.345678 C145.123456 18.345678 181.654321 54.876543 181.654321 100.000000 C181.654321 145.123456 145.123456 181.654321 100.000000 181.654321 C54.876543 181.654321 18.345678 145.123456 18.345678 100.000000 C18.345678 54.876543 54.876543 18.345678 100.000000 18.345678 Z" stroke="#0E0E0E" stroke-width="3.000000" fill="none"/>\n<path d="M62.123456 104.345678 L88.123456 130.345678 L140.123456 70.345678" stroke="#0E0E0E" stroke-width="7.000000" fill="none" stroke-linecap="round"/>\n</g></svg>';
+let optimized="",spring={css:"",duration:0};
+function optimize(src,tol,prec){
+  let svg=src.replace(/<\?xml[^>]*\?>/g,"").replace(/<!--[\s\S]*?-->/g,"")
+    .replace(/<metadata[\s\S]*?<\/metadata>/g,"");
+  let prev="";while(prev!==svg){prev=svg;svg=svg.replace(/<(g|defs)(\s[^>]*)?>\s*<\/\1>/g,"")}
+  svg=svg.replace(/\bd="([^"]+)"/g,(a,d)=>{try{return 'd="'+serialize(simplify(parsePath(d),tol),prec)+'"'}catch(e){return a}});
+  return svg.replace(/>\s+</g,"><").replace(/\s{2,}/g," ").trim();
+}
+function overlay(svg){
+  const vb=/viewBox="([\d.\-\s]+)"/.exec(svg);
+  const box=vb?vb[1].trim().split(/\s+/).map(Number):[0,0,100,100];
+  const unit=Math.max(box[2],box[3])/100;
+  let dots="";
+  for(const m of svg.matchAll(/\bd="([^"]+)"/g)){
+    try{for(const g of parsePath(m[1])){
+      if(g.cmd==="C"||g.cmd==="Q"){
+        const hs=g.cmd==="C"?[[g.v[0],g.v[1]],[g.v[2],g.v[3]]]:[[g.v[0],g.v[1]]];
+        for(const h of hs)dots+='<circle cx="'+h[0]+'" cy="'+h[1]+'" r="'+(1.6*unit)+'" fill="#FFFFFF" stroke="#999999" stroke-width="'+(0.5*unit)+'"/>';
+      }
+      if(g.cmd!=="Z"){const x=g.v[g.v.length-2],y=g.v[g.v.length-1];
+        dots+='<circle cx="'+x+'" cy="'+y+'" r="'+(1.8*unit)+'" fill="#0E0E0E" stroke="#FFFFFF" stroke-width="'+(0.6*unit)+'"/>'}
+    }}catch(e){}
+  }
+  return svg.replace(/<\/svg>\s*$/,dots+"</svg>");
+}
+function render(){
+  const src=$("src").value,tol=+$("tol").value,prec=+$("prec").value;
+  $("oTol").textContent=tol.toFixed(2);$("oPrec").textContent=prec;
+  $("oK").textContent=$("k").value;$("oC").textContent=$("c").value;$("oM").textContent=(+$("m").value).toFixed(1);
+  optimized=optimize(src,tol,prec);
+  $("stage").innerHTML=overlay(optimized);
+  const before=new Blob([src]).size,after=new Blob([optimized]).size;
+  $("stats").innerHTML="<b>"+before+" B</b> → <b>"+after+" B</b> · saved <b>"+(before?((before-after)/before*100).toFixed(1):0)+"%</b>";
+  spring=cssLinear(springFrames(+$("k").value,+$("c").value,+$("m").value));
+  $("springInfo").textContent="Settles in "+spring.duration.toFixed(2)+" s · CSS linear() with "+spring.css.split(",").length+" stops";
+}
+$("src").value=SAMPLE;
+for(const id of["tol","prec","k","c","m"])$(id).addEventListener("input",render);
+$("src").addEventListener("input",render);
+const drop=$("drop");
+addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over")});
+addEventListener("dragleave",()=>drop.classList.remove("over"));
+addEventListener("drop",async e=>{
+  e.preventDefault();drop.classList.remove("over");
+  const f=e.dataTransfer.files[0];if(!f)return;
+  $("src").value=await f.text();render();
+});
+$("play").addEventListener("click",()=>{
+  const ball=$("ball");ball.style.transition="none";ball.style.transform="translateX(0) scale(1)";
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    ball.style.transition="transform "+spring.duration.toFixed(3)+"s "+spring.css;
+    ball.style.transform="translateX(180px) scale(1.15)";
+  }));
+});
+$("draw").addEventListener("click",()=>{
+  for(const p of document.querySelectorAll("#stage path")){
+    const len=p.getTotalLength?p.getTotalLength():0;if(!len)continue;
+    p.style.transition="none";p.style.strokeDasharray=len;p.style.strokeDashoffset=len;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      p.style.transition="stroke-dashoffset "+spring.duration.toFixed(3)+"s "+spring.css;
+      p.style.strokeDashoffset="0";
+    }));
+  }
+});
+document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
+  const kind=b.dataset.copy;let text=optimized;
+  if(kind==="tsx")text="export function Mark(props: React.SVGProps<SVGSVGElement>) {\n  return (\n    "+optimized.replace(/<svg /,"<svg {...props} ").replace(/stroke-width/g,"strokeWidth").replace(/stroke-linecap/g,"strokeLinecap")+"\n  );\n}";
+  if(kind==="css")text="transition: transform "+spring.duration.toFixed(3)+"s "+spring.css+";";
+  await navigator.clipboard.writeText(text);
+  const old=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=old,1200);
+}));
+render();
+</script>
+</body>
+</html>
