@@ -20,7 +20,7 @@
     "bezier",
     "cli"
   ],
-  "author": "",
+  "author": "zarzmra",
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^26.6.12",
