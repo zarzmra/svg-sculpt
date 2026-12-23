@@ -9,8 +9,13 @@ dependencies, TypeScript strict, ESM + CJS.
 
 ## Install
 
+Not published to npm yet. Run from source:
+
 ```sh
-npm install svg-sculpt
+git clone https://github.com/zarzmra/svg-sculpt.git
+cd svg-sculpt
+npm install && npm run build
+node dist/cli.js examples -o out --tolerance 0.5
 ```
 
 ## Quick start
@@ -31,9 +36,11 @@ element.style.transition = `transform ${spring.duration}s ${spring.cssLinear}`;
 ## CLI
 
 ```sh
-npx svg-sculpt input.svg -o output.svg
-npx svg-sculpt ./icons -o ./icons-min --tolerance 0.5 --precision 2
+node dist/cli.js input.svg -o output.svg
+node dist/cli.js ./icons -o ./icons-min --tolerance 0.5 --precision 2
 ```
+
+The default tolerance is 0. The results below use --tolerance 0.5:
 
 ```
 file                   before    after  saved     ms
