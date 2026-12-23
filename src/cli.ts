@@ -10,7 +10,7 @@ const flag = (name: string, dflt: string) => {
 };
 const input = args.find((a) => !a.startsWith("-") && a !== flag("-o", ""));
 if (!input || args.includes("--help") || args.includes("-h")) {
-  console.log("svg-sculpt — optimize SVG geometry\n\nUsage:\n  svg-sculpt <input.svg|dir> [-o output] [--precision 2] [--tolerance 0.5] [--remove-ids]");
+  console.log("svg-sculpt — optimize SVG geometry\n\nUsage:\n  svg-sculpt <input.svg|dir> [-o output] [--precision 2] [--tolerance 0] [--remove-ids]");
   process.exit(input ? 0 : 1);
 }
 const out = flag("-o", "");
